@@ -1,0 +1,6 @@
+{
+  "id": "quiet-agents",
+  "name": "quiet-agents",
+  "description": "Shows agent-to-agent messages as one collapsed line, hides turn-end notices and the one-dot acknowledgements agents send in reply",
+  "requirements": { "paseo": ">=0.20.1" }
+}

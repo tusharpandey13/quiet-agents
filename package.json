@@ -3,12 +3,27 @@
   "version": "1.0.0",
   "description": "Shows agent-to-agent messages as one collapsed line and hides turn-end notices and one-dot acknowledgements",
   "license": "MIT",
-  "repository": { "type": "git", "url": "git+https://github.com/tusharpandey13/quiet-agents.git" },
-  "files": ["paseo-plugin.json", "OVERVIEW.md", "OVERVIEW.*.md", "index.client.tsx", "index.server.ts", "client", "shared"],
-  "scripts": { "typecheck": "tsc --noEmit" },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/tusharpandey13/quiet-agents.git"
+  },
+  "files": [
+    "paseo-plugin.json",
+    "OVERVIEW.md",
+    "OVERVIEW.*.md",
+    "index.client.tsx",
+    "index.server.ts",
+    "client",
+    "shared"
+  ],
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "node --test test/rules.test.ts"
+  },
   "devDependencies": {
     "@getpaseo/plugin": "0.20.1",
-    "zod": "4.4.3",
-    "typescript": "^5.9.3"
+    "@types/react": "~19.2.0",
+    "typescript": "^5.9.3",
+    "zod": "4.4.3"
   }
 }

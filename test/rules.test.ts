@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { ORDER_RULE, PEER_RULE, summary, transformAssistant, transformToolCall, transformUser, type Row } from "../shared/quiet.ts";
+import { ORDER_RULE, PEER_RULE, splitIds, summary, transformAssistant, transformToolCall, transformUser, type Row } from "../shared/quiet.ts";
 
 const call = (name: string, extra: object = {}) => ({ type: "tool_call", name, status: "completed", ...extra });
 const data = (r: ReturnType<typeof transformToolCall>) => r?.items[0]?.data as Row;
@@ -11,7 +11,50 @@ test("peer message rows carry the sender id; the line falls back to the stored s
   assert.equal(summary(titled), "⇄ Ops · hi");
   const bare = data(transformToolCall(call("agent_message", { agentMessage: { sender: { id: "a1" }, text: "hi" } })));
   assert.equal(summary(bare), "⇄ a1 · hi");
-  assert.equal(summary(bare, "Ops"), "⇄ Ops · hi");
+});
+
+const ID = "0d9a4b7c-1e2f-4a3b-8c5d-6e7f8a9b0c1d";
+
+test("agent ids in lines are found, so the row can show names; a cut never splits an id", () => {
+  assert.deepEqual(splitIds(`⇄ ${ID} · hi`), ["⇄ ", { id: ID }, " · hi"]);
+  assert.deepEqual(splitIds("no ids here"), ["no ids here"]);
+  const bare = data(transformToolCall(call("agent_message", { agentMessage: { sender: { id: ID }, text: "x" } })));
+  assert.deepEqual(splitIds(summary(bare)).filter((p) => typeof p !== "string"), [{ id: ID }]);
+  const late = data(transformUser({ type: "user_message", text: `[agent] ${"w".repeat(80)} ${ID} done` }));
+  assert.ok(splitIds(summary(late)).some((p) => typeof p !== "string" && p.id === ID));
+});
+
+test("every collapsed kind keeps its full text for the tap, and its line is one line", () => {
+  const long = "line one\nline two";
+  const rows: Row[] = [
+    data(transformToolCall(call("agent_message", { agentMessage: { sender: { id: "a", title: "Ops" }, text: long } }))),
+    data(transformToolCall(call("heartbeat", { detail: { text: `Schedule "tick" fired (id=1).\n${long}` } }))),
+    data(transformToolCall(call("agent_errored", { detail: { label: "Ops", text: long } }))),
+    data(transformAssistant({ text: `[agent] ${long}` })),
+    data(transformUser({ type: "user_message", text: `[agent] ${long}` })),
+  ];
+  for (const r of rows) {
+    assert.ok(r.text.includes("line two"), r.event);
+    assert.ok(!summary(r).includes("\n"), r.event);
+  }
+  assert.ok(data(transformUser({ type: "user_message", text: "[sentinel] wake" })).text.startsWith("[sentinel]"));
+  assert.equal(summary(rows[3]), "↩ to agent · line one");
+  assert.equal(summary(rows[1]), "⏱ tick · line one");
+});
+
+test("only empty replies and finished notices are hidden", () => {
+  assert.deepEqual(transformToolCall(call("agent_finished")), { items: [] });
+  assert.deepEqual(transformAssistant({ text: "·" }), { items: [] });
+  assert.deepEqual(transformAssistant({ text: "[peer] ·" }), { items: [] });
+  assert.equal(data(transformToolCall(call("agent_closed")))?.event, "closed");
+});
+
+test("the ordering rule is on by default and can be turned off", async () => {
+  const { quietSettings } = await import("../shared/settings.ts");
+  const schema = (quietSettings as unknown as { schema: { parse(v: unknown): { orderLast: boolean } } }).schema;
+  assert.equal(schema.parse({}).orderLast, true);
+  assert.equal(schema.parse({ quietTurns: false }).orderLast, true);
+  assert.equal(schema.parse({ orderLast: false }).orderLast, false);
 });
 
 test("[agent] replies stay one row (kept inside the turn's fold), unmarked messages are untouched", () => {

@@ -9,7 +9,7 @@ export const rowSchema = z.object({
   /** "message" for a peer message, "heartbeat", "reply", or the notice event (errored, needs permission, closed). */
   event: z.string(),
   sender: z.string(),
-  /** The sending agent's id, when known; with "Quiet agent turns" on the row shows its current name. */
+  /** The sending agent's id, when known. */
   senderId: z.string().optional(),
   text: z.string(),
 });
@@ -75,7 +75,7 @@ export const PEER_RULE = [
 ].join(" ");
 
 /**
- * Added with "Quiet agent turns" on. Paseo's "Collapse turns" folds everything before a turn's last message, so a
+ * Added unless "Message for you comes last" is turned off. Paseo's "Collapse turns" folds everything before a turn's last message, so a
  * trailing `[agent]` note would fold the message meant for the person.
  */
 export const ORDER_RULE = [
@@ -111,16 +111,47 @@ export function transformUser(item: unknown): PluginTimelineTransformResult | un
   const wrapper = m[1].startsWith("<");
   const rest = (wrapper ? text : text.slice(m[1].length)).trim();
   if (rest === "" || rest === "·") return HIDE;
-  return row("notice", "", rest);
+  return row("notice", "", text.trim());
 }
 
-/** The one line shown while collapsed. `name` overrides the stored sender (a resolved agent name). */
-export function summary(r: Row, name?: string): string {
-  const first = r.text.split("\n").find((l) => l.trim() !== "")?.trim() ?? "";
-  const cut = first.length > 90 ? `${first.slice(0, 89)}…` : first;
+/** Paseo agent ids are UUIDs. The row shows a resolved name in place of each one. */
+export const ID_RE = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi;
+
+/** Splits text into plain strings and agent ids, in order. */
+export function splitIds(text: string): Array<string | { id: string }> {
+  const out: Array<string | { id: string }> = [];
+  let at = 0;
+  for (const m of text.matchAll(ID_RE)) {
+    if (m.index > at) out.push(text.slice(at, m.index));
+    out.push({ id: m[0] });
+    at = m.index + m[0].length;
+  }
+  if (at < text.length) out.push(text.slice(at));
+  return out;
+}
+
+/** Cuts `s` to about `max` characters; a cut that lands inside an agent id moves to the id's end so it can be resolved. */
+function cutLine(s: string, max: number): string {
+  if (s.length <= max) return s;
+  let end = max - 1;
+  for (const m of s.matchAll(ID_RE)) if (m.index < end && m.index + m[0].length > end) end = m.index + m[0].length;
+  return end >= s.length ? s : `${s.slice(0, end)}…`;
+}
+
+/** The first line of a notice, without its marker. */
+function noticeBody(text: string): string {
+  const m = NOTICE_START.exec(text);
+  return m && !m[1].startsWith("<") ? text.slice(m[1].length) : text;
+}
+
+/** The one line shown while collapsed. Agent ids in it are still raw; the row resolves them to names. */
+export function summary(r: Row): string {
+  const body = r.event === "notice" ? noticeBody(r.text) : r.text;
+  const first = body.split("\n").find((l) => l.trim() !== "")?.trim() ?? "";
+  const cut = cutLine(first, 90);
   if (r.event === "notice") return `⇄ notice${cut ? ` · ${cut}` : ""}`;
   if (r.event === "reply") return `↩ to agent${cut ? ` · ${cut}` : ""}`;
   if (r.event === "heartbeat") return `⏱ ${r.sender}${cut ? ` · ${cut}` : ""}`;
   const what = r.event === "message" ? "" : ` ${r.event}`;
-  return `⇄ ${name || r.sender}${what}${cut ? ` · ${cut}` : ""}`;
+  return `⇄ ${r.sender}${what}${cut ? ` · ${cut}` : ""}`;
 }

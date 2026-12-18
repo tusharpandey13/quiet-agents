@@ -12,11 +12,11 @@ export function QuietSettings({ theme }: PluginSurfaceProps) {
     <SettingsSection title="Agent chats">
       <SettingsCard>
         <SettingsSwitch
-          label="Quiet agent turns"
-          hint="For Chat display > Collapse turns. Agents write the message for you last in a turn, so the turn's fold keeps it outside at full size; their [agent] notes stay inside the fold. Peer lines show the sender's name. Applies to agents opened after the change."
-          value={settings.values.quietTurns}
+          label="Message for you comes last"
+          hint="New agents write the message meant for you as the last message of a turn, so Chat display > Collapse turns keeps it outside the fold at full size. Turn off to stop adding that rule. Applies to agents opened after the change."
+          value={settings.values.orderLast}
           disabled={settings.saving}
-          onValueChange={(quietTurns: boolean) => void settings.save({ ...settings.values, quietTurns }, settings.revision)}
+          onValueChange={(orderLast: boolean) => void settings.save({ ...settings.values, orderLast }, settings.revision)}
         />
       </SettingsCard>
       {settings.saveError ? <Text accessibilityRole="alert" style={{ color: theme.colors.statusDanger }}>{settings.saveError}</Text> : null}

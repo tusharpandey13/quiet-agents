@@ -1,33 +1,38 @@
-// One muted line per agent-to-agent message; tap to read the whole text.
+// One muted line per machine item; tap to read the whole text. Agent ids show as agent names.
 import { useState } from "react";
 import { Pressable, Text, View } from "react-native";
-import { useAgent, useSettings, type PluginTimelineItemProps } from "@getpaseo/plugin/client";
-import { summary, type Row } from "../shared/quiet";
-import { quietSettings } from "../shared/settings";
+import { useAgent, type PluginTimelineItemProps } from "@getpaseo/plugin/client";
+import { splitIds, summary, type Row } from "../shared/quiet";
 
-/** With "Quiet agent turns" on: the sender's name when the message carried only an id. Undefined keeps the stored sender. */
-function useSenderName(r: Row): string | undefined {
-  const settings = useSettings(quietSettings);
-  const quiet = settings.status === "ready" && settings.values.quietTurns;
-  const id = r.senderId ?? "";
-  const live = useAgent(id, (a) => a.title);
-  if (!quiet || !id || r.sender !== id) return undefined;
-  return live || `agent ${id.slice(0, 8)}`;
+/** An agent id shown as the agent's current name; before the agent is known, a short form. */
+function AgentName({ id }: { id: string }) {
+  const title = useAgent(id, (a) => a.title);
+  return <Text>{title || `agent ${id.slice(0, 8)}`}</Text>;
+}
+
+/** Text with each agent id replaced by that agent's name. */
+function Named({ text }: { text: string }) {
+  return (
+    <>
+      {splitIds(text).map((part, n) => (typeof part === "string" ? part : <AgentName key={n} id={part.id} />))}
+    </>
+  );
 }
 
 export function QuietRow({ item, theme }: PluginTimelineItemProps<Row>) {
   const [open, setOpen] = useState(false);
-  const name = useSenderName(item.data);
   const c = theme.colors;
   return (
     <Pressable accessibilityRole="button" accessibilityState={{ expanded: open }} onPress={() => setOpen(!open)}>
       <View style={{ paddingVertical: 4, paddingHorizontal: 12, gap: 6 }}>
         <Text numberOfLines={open ? undefined : 1} style={{ color: c.foregroundMuted, fontSize: 13 }}>
-          {summary(item.data, name)}
+          <Named text={summary(item.data)} />
         </Text>
         {open ? (
           <View style={{ padding: 10, borderRadius: 8, borderWidth: 1, borderColor: c.border, backgroundColor: c.surface1 }}>
-            <Text selectable style={{ color: c.foreground, fontSize: 13 }}>{item.data.text}</Text>
+            <Text selectable style={{ color: c.foreground, fontSize: 13 }}>
+              <Named text={item.data.text} />
+            </Text>
           </View>
         ) : null}
       </View>

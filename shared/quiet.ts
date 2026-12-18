@@ -9,6 +9,8 @@ export const rowSchema = z.object({
   /** "message" for a peer message, "heartbeat", "reply", or the notice event (errored, needs permission, closed). */
   event: z.string(),
   sender: z.string(),
+  /** The sending agent's id, when known; with "Quiet agent turns" on the row shows its current name. */
+  senderId: z.string().optional(),
   text: z.string(),
 });
 export type Row = z.infer<typeof rowSchema>;
@@ -32,8 +34,9 @@ type ToolCallLike = {
 
 const str = (v: unknown): string => (typeof v === "string" ? v : "");
 
-function row(event: string, sender: string, text: string): PluginTimelineTransformResult {
-  return { items: [{ type: "plugin", kind: ROW_KIND, version: ROW_VERSION, data: { event, sender, text } }] };
+function row(event: string, sender: string, text: string, senderId?: string): PluginTimelineTransformResult {
+  const data: Row = senderId ? { event, sender, senderId, text } : { event, sender, text };
+  return { items: [{ type: "plugin", kind: ROW_KIND, version: ROW_VERSION, data }] };
 }
 
 /** A tool_call item: peer messages and heartbeats collapse, turn-end notices vanish, other notices collapse. Undefined leaves it alone. */
@@ -44,7 +47,7 @@ export function transformToolCall(item: unknown): PluginTimelineTransformResult 
     const m = t?.agentMessage;
     const sender = str(m?.sender?.title) || str(m?.sender?.id) || "agent";
     const text = str(m?.text) || str(t?.detail?.text);
-    return row("message", sender, text);
+    return row("message", sender, text, str(m?.sender?.id) || undefined);
   }
   if (name === "heartbeat") {
     // Paseo's text: `Schedule "<name>" fired (id=…, run=…).` then the heartbeat's prompt.
@@ -72,6 +75,15 @@ export const PEER_RULE = [
 ].join(" ");
 
 /**
+ * Added with "Quiet agent turns" on. Paseo's "Collapse turns" folds everything before a turn's last message, so a
+ * trailing `[agent]` note would fold the message meant for the person.
+ */
+export const ORDER_RULE = [
+  "Order within a turn: when a turn has a message for the person, write it as your last message of the turn.",
+  "Put `[agent]` notes and messages to other agents before it, never after it.",
+].join(" ");
+
+/**
  * An agent's reply: a bare acknowledgement ("·") vanishes; a reply that starts with the peer marker
  * collapses to one line, or vanishes when nothing follows the marker.
  */
@@ -84,12 +96,12 @@ export function transformAssistant(item: unknown): PluginTimelineTransformResult
   return rest === "" || rest === "·" ? HIDE : row("reply", "", rest);
 }
 
-/** The one line shown while collapsed. */
-export function summary(r: Row): string {
+/** The one line shown while collapsed. `name` overrides the stored sender (a resolved agent name). */
+export function summary(r: Row, name?: string): string {
   const first = r.text.split("\n").find((l) => l.trim() !== "")?.trim() ?? "";
   const cut = first.length > 90 ? `${first.slice(0, 89)}…` : first;
   if (r.event === "reply") return `↩ to agent${cut ? ` · ${cut}` : ""}`;
   if (r.event === "heartbeat") return `⏱ ${r.sender}${cut ? ` · ${cut}` : ""}`;
   const what = r.event === "message" ? "" : ` ${r.event}`;
-  return `⇄ ${r.sender}${what}${cut ? ` · ${cut}` : ""}`;
+  return `⇄ ${name || r.sender}${what}${cut ? ` · ${cut}` : ""}`;
 }

@@ -96,10 +96,29 @@ export function transformAssistant(item: unknown): PluginTimelineTransformResult
   return rest === "" || rest === "·" ? HIDE : row("reply", "", rest);
 }
 
+/** Text a machine notice starts with: the agent marker, sentinel's tag, or Paseo's agent-message wrapper. */
+const NOTICE_START = /^(\[agent\]|\[peer\]|\[sentinel\]|<paseo-message\s+kind="agent-)/;
+
+/**
+ * A user-role item that is a machine notice (prompt-reaper, sentinel/conform wakes) collapses to one line;
+ * a notice with nothing after its marker vanishes. The timeline carries no sender field for user items, so this
+ * matches the start of the text only: "[agent]" mid-text, or after a leading space, is a real message and stays whole.
+ */
+export function transformUser(item: unknown): PluginTimelineTransformResult | undefined {
+  const text = str((item as { text?: unknown } | null)?.text);
+  const m = NOTICE_START.exec(text);
+  if (!m) return undefined;
+  const wrapper = m[1].startsWith("<");
+  const rest = (wrapper ? text : text.slice(m[1].length)).trim();
+  if (rest === "" || rest === "·") return HIDE;
+  return row("notice", "", rest);
+}
+
 /** The one line shown while collapsed. `name` overrides the stored sender (a resolved agent name). */
 export function summary(r: Row, name?: string): string {
   const first = r.text.split("\n").find((l) => l.trim() !== "")?.trim() ?? "";
   const cut = first.length > 90 ? `${first.slice(0, 89)}…` : first;
+  if (r.event === "notice") return `⇄ notice${cut ? ` · ${cut}` : ""}`;
   if (r.event === "reply") return `↩ to agent${cut ? ` · ${cut}` : ""}`;
   if (r.event === "heartbeat") return `⏱ ${r.sender}${cut ? ` · ${cut}` : ""}`;
   const what = r.event === "message" ? "" : ` ${r.event}`;

@@ -36,24 +36,15 @@ function row(event: string, sender: string, text: string): PluginTimelineTransfo
   return { items: [{ type: "plugin", kind: ROW_KIND, version: ROW_VERSION, data: { event, sender, text } }] };
 }
 
-/** Tools an agent uses to talk to another agent or to wake itself; a person gets nothing from the call. */
-const AGENT_MESSAGING_TOOL = /(^|__)(send_agent_prompt|message_agent|wake_at|SendMessage)$/;
-
-/**
- * A tool_call item: peer messages and heartbeats collapse, turn-end notices vanish, other notices collapse.
- * With `quiet`, peer messages and heartbeats are left to Paseo and agent-messaging tool calls vanish.
- * Undefined leaves the item alone.
- */
-export function transformToolCall(item: unknown, quiet = false): PluginTimelineTransformResult | undefined {
+/** A tool_call item: peer messages and heartbeats collapse, turn-end notices vanish, other notices collapse. Undefined leaves it alone. */
+export function transformToolCall(item: unknown): PluginTimelineTransformResult | undefined {
   const t = item as ToolCallLike | null;
   const name = str(t?.name);
-  // Quiet: leave peer messages and heartbeats to Paseo. They start a turn there, which is what lets its
-  // "collapse turns" fold the rest of the turn into one line. A plugin row would not start a turn.
-  if (quiet && (name === "agent_message" || name === "heartbeat")) return undefined;
   if (name === "agent_message") {
     const m = t?.agentMessage;
+    const sender = str(m?.sender?.title) || str(m?.sender?.id) || "agent";
     const text = str(m?.text) || str(t?.detail?.text);
-    return row("message", str(m?.sender?.title) || str(m?.sender?.id) || "agent", text);
+    return row("message", sender, text);
   }
   if (name === "heartbeat") {
     // Paseo's text: `Schedule "<name>" fired (id=…, run=…).` then the heartbeat's prompt.
@@ -63,7 +54,6 @@ export function transformToolCall(item: unknown, quiet = false): PluginTimelineT
     return row("heartbeat", sched, prompt);
   }
   if (HIDDEN_NOTICES.has(name)) return HIDE;
-  if (quiet && AGENT_MESSAGING_TOOL.test(name) && (item as { status?: unknown }).status !== "failed") return HIDE;
   const event = COLLAPSED_NOTICES[name];
   if (event) return row(event, str(t?.detail?.label) || "agent", str(t?.detail?.text));
   return undefined;
@@ -83,15 +73,15 @@ export const PEER_RULE = [
 
 /**
  * An agent's reply: a bare acknowledgement ("·") vanishes; a reply that starts with the peer marker
- * collapses to one line, or vanishes when nothing follows the marker. With `quiet` it vanishes either way.
+ * collapses to one line, or vanishes when nothing follows the marker.
  */
-export function transformAssistant(item: unknown, quiet = false): PluginTimelineTransformResult | undefined {
+export function transformAssistant(item: unknown): PluginTimelineTransformResult | undefined {
   const text = str((item as { text?: unknown } | null)?.text).trim();
   if (text === "·") return HIDE;
   const mark = AGENT_MARKS.find((m) => text.startsWith(m));
   if (!mark) return undefined;
   const rest = text.slice(mark.length).trim();
-  return quiet || rest === "" || rest === "·" ? HIDE : row("reply", "", rest);
+  return rest === "" || rest === "·" ? HIDE : row("reply", "", rest);
 }
 
 /** The one line shown while collapsed. */

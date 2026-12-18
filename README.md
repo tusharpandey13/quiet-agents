@@ -6,6 +6,7 @@ A Paseo plugin that cuts the noise of agents talking to each other. It changes o
 
 - A message from another agent appears as one muted line, `⇄ <sender> · <first line>`. Tap it to read the whole text.
 - "Agent finished" notices are hidden.
+- A heartbeat (a scheduled prompt) appears as one muted line, `⏱ <schedule> · <prompt>`.
 - "Errored", "needs permission" and "closed" notices appear as one muted line.
 - A reply of just `·` is hidden.
 

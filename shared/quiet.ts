@@ -6,7 +6,7 @@ export const ROW_KIND = "quiet-agents-row";
 export const ROW_VERSION = 1;
 
 export const rowSchema = z.object({
-  /** "message" for a peer message; otherwise the notice event (errored, needs-permission, closed). */
+  /** "message" for a peer message, "heartbeat", "reply", or the notice event (errored, needs permission, closed). */
   event: z.string(),
   sender: z.string(),
   text: z.string(),
@@ -36,7 +36,7 @@ function row(event: string, sender: string, text: string): PluginTimelineTransfo
   return { items: [{ type: "plugin", kind: ROW_KIND, version: ROW_VERSION, data: { event, sender, text } }] };
 }
 
-/** A tool_call item: peer messages collapse, turn-end notices vanish, other notices collapse. Undefined leaves it alone. */
+/** A tool_call item: peer messages and heartbeats collapse, turn-end notices vanish, other notices collapse. Undefined leaves it alone. */
 export function transformToolCall(item: unknown): PluginTimelineTransformResult | undefined {
   const t = item as ToolCallLike | null;
   const name = str(t?.name);
@@ -45,6 +45,13 @@ export function transformToolCall(item: unknown): PluginTimelineTransformResult 
     const sender = str(m?.sender?.title) || str(m?.sender?.id) || "agent";
     const text = str(m?.text) || str(t?.detail?.text);
     return row("message", sender, text);
+  }
+  if (name === "heartbeat") {
+    // Paseo's text: `Schedule "<name>" fired (id=…, run=…).` then the heartbeat's prompt.
+    const raw = str(t?.detail?.text);
+    const sched = /Schedule "([^"]+)"/.exec(raw)?.[1] ?? "heartbeat";
+    const prompt = raw.split("\n").slice(1).join("\n");
+    return row("heartbeat", sched, prompt);
   }
   if (HIDDEN_NOTICES.has(name)) return HIDE;
   const event = COLLAPSED_NOTICES[name];
@@ -82,6 +89,7 @@ export function summary(r: Row): string {
   const first = r.text.split("\n").find((l) => l.trim() !== "")?.trim() ?? "";
   const cut = first.length > 90 ? `${first.slice(0, 89)}…` : first;
   if (r.event === "reply") return `↩ to agent${cut ? ` · ${cut}` : ""}`;
+  if (r.event === "heartbeat") return `⏱ ${r.sender}${cut ? ` · ${cut}` : ""}`;
   const what = r.event === "message" ? "" : ` ${r.event}`;
   return `⇄ ${r.sender}${what}${cut ? ` · ${cut}` : ""}`;
 }

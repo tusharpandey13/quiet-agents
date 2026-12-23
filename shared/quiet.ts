@@ -13,7 +13,7 @@ export const rowSchema = z.object({
   senderId: z.string().optional().catch(undefined),
   text: z.string().catch(""),
   /** Class of agent-only traffic. The row view draws nothing for a row with a class unless that class's "show" setting is on. */
-  hide: z.enum(["bus", "reply", "notice", "heartbeat"]).optional().catch(undefined),
+  hide: z.enum(["bus", "reply", "notice", "heartbeat", "message"]).optional().catch(undefined),
 });
 export type Row = z.infer<typeof rowSchema>;
 
@@ -49,7 +49,7 @@ export function transformToolCall(item: unknown): PluginTimelineTransformResult 
     const m = t?.agentMessage;
     const sender = str(m?.sender?.title) || str(m?.sender?.id) || "agent";
     const text = str(m?.text) || str(t?.detail?.text);
-    return row("message", sender, text, str(m?.sender?.id) || undefined);
+    return row("message", sender, text, str(m?.sender?.id) || undefined, "message");
   }
   if (name === "heartbeat") {
     // Paseo's text: `Schedule "<name>" fired (id=…, run=…).` then the heartbeat's prompt.
@@ -102,24 +102,46 @@ export function transformAssistant(item: unknown): PluginTimelineTransformResult
 const NOTICE_START = /^(\[agent\]|\[peer\]|\[sentinel\]|<paseo-message\s+kind="agent-|bus\/[0-9a-f]{8} from (?:parent|worker|peer|unrelated|bus) agent:|digest: |not sent: bus\/)/;
 
 /**
+ * One rule for injected alarms and wakes: a leading `[tag]` (one line, at most 80 characters) whose tag names a machine source: an
+ * alarm/wake/notice/digest word, a CH-/F-number, a known injector (sentinel, reaper, pcic, box-admit), or an UPPER-CASE-KEBAB name.
+ * Residual risk: an owner message that opens with such a tag (for example "[WIP-NOTES] ..." or "[F2 fix] ...") is hidden until
+ * "Show agent notices" is on; the agent still receives it. Plain "[x]" or "[todo]" lines do not match.
+ */
+const MACHINE_TAG = /^\[(?=[^\]\n]*(?:\b(?:alarm|wake|notice|digest|heartbeat)\b|\bCH-\d|\bF\d+\b|sentinel|reaper|pcic|box-admit|\b[A-Z]{3,}(?:-[A-Z]{2,})+\b))[^\]\n]{1,80}\]/i;
+const FIXED_MARKERS = new Set(["[agent]", "[peer]", "[sentinel]"]);
+
+/** The marker a machine notice starts with, or undefined for any other text. */
+function noticeMarker(text: string): string | undefined {
+  const m = NOTICE_START.exec(text);
+  if (m) return m[1];
+  // The tag test is case-sensitive for the UPPER-CASE-KEBAB branch only; the rest are matched case-insensitively above.
+  const t = MACHINE_TAG.exec(text)?.[0];
+  if (!t) return undefined;
+  const inner = t.slice(1, -1);
+  const lower = /\b(?:alarm|wake|notice|digest|heartbeat)\b|\bCH-\d|\bF\d+\b|sentinel|reaper|pcic|box-admit/i.test(inner);
+  return lower || /\b[A-Z]{3,}(?:-[A-Z]{2,})+\b/.test(inner) ? t : undefined;
+}
+
+/**
  * A user-role item that is a machine notice (prompt-reaper, sentinel/conform wakes) collapses to one line;
  * a notice with nothing after its marker vanishes. The timeline carries no sender field for user items, so this
  * matches the start of the text only: "[agent]" mid-text, or after a leading space, is a real message and stays whole.
  */
 export function transformUser(item: unknown): PluginTimelineTransformResult | undefined {
   const text = str((item as { text?: unknown } | null)?.text);
-  const m = NOTICE_START.exec(text);
-  if (!m) return undefined;
-  const wrapper = keepsFrame(m[1]); // bus frames keep their first line (id, sender, type) in the row
-  const rest = (wrapper ? text : text.slice(m[1].length)).trim();
+  const marker = noticeMarker(text);
+  if (!marker) return undefined;
+  const wrapper = keepsFrame(marker); // bus frames and machine tags keep their first line in the row
+  const rest = (wrapper ? text : text.slice(marker.length)).trim();
   if (rest === "" || rest === "·") return HIDE;
-  return row("notice", "", text.trim(), undefined, BUS_START.test(m[1]) ? "bus" : "notice");
+  return row("notice", "", text.trim(), undefined, BUS_START.test(marker) ? "bus" : "notice");
 }
 
 /** Bus traffic (coord-batch): a frame header, a digest line, or a sender's "not sent" notice. */
 const BUS_START = /^(?:bus\/|digest: |not sent: bus\/)/;
 /** Markers whose own text is part of the line, so the row keeps the whole first line. */
-const keepsFrame = (marker: string): boolean => marker.startsWith("<") || BUS_START.test(marker);
+const keepsFrame = (marker: string): boolean =>
+  marker.startsWith("<") || BUS_START.test(marker) || (marker.startsWith("[") && !FIXED_MARKERS.has(marker));
 
 /** Paseo agent ids are UUIDs. The row shows a resolved name in place of each one. */
 // Also the 8-character form a bus frame uses: `agent:e1106ab6`. That one is a prefix, matched against the agent list.
@@ -148,8 +170,8 @@ function cutLine(s: string, max: number): string {
 
 /** The first line of a notice, without its marker. */
 function noticeBody(text: string): string {
-  const m = NOTICE_START.exec(text);
-  return m && !keepsFrame(m[1]) ? text.slice(m[1].length) : text;
+  const marker = noticeMarker(text);
+  return marker && !keepsFrame(marker) ? text.slice(marker.length) : text;
 }
 
 /** The one line shown while collapsed. Agent ids in it are still raw; the row resolves them to names. */

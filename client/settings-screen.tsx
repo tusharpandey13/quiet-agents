@@ -19,6 +19,13 @@ export function QuietSettings({ theme }: PluginSurfaceProps) {
           onValueChange={(orderLast: boolean) => void settings.save({ ...settings.values, orderLast }, settings.revision)}
         />
         <SettingsSwitch
+          label="Show agent prompts"
+          hint="Off: prompts that one agent sends another directly (the ⇄ lines) are not drawn at all (the receiving agent still gets the full text). On: one line each, tap to read."
+          value={settings.values.showAgentMessages}
+          disabled={settings.saving}
+          onValueChange={(showAgentMessages: boolean) => void settings.save({ ...settings.values, showAgentMessages }, settings.revision)}
+        />
+        <SettingsSwitch
           label="Show bus deliveries"
           hint="Off: messages that agents send each other through the bus are not drawn at all (the receiving agent still gets the full text). On: one line each, tap to read."
           value={settings.values.showBus}
@@ -34,7 +41,7 @@ export function QuietSettings({ theme }: PluginSurfaceProps) {
         />
         <SettingsSwitch
           label="Show agent notices"
-          hint="Off: machine notices ([agent], [sentinel], agent message wrappers) are not drawn. On: one line each."
+          hint="Off: machine notices ([agent], [sentinel], alarm and wake tags, agent message wrappers) are not drawn. On: one line each."
           value={settings.values.showNotices}
           disabled={settings.saving}
           onValueChange={(showNotices: boolean) => void settings.save({ ...settings.values, showNotices }, settings.revision)}

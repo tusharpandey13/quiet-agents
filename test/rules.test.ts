@@ -7,7 +7,7 @@ const data = (r: ReturnType<typeof transformToolCall>) => r?.items[0]?.data as R
 
 test("peer message rows carry the sender id; the line falls back to the stored sender", () => {
   const titled = data(transformToolCall(call("agent_message", { agentMessage: { sender: { id: "a1", title: "Ops" }, text: "hi" } })));
-  assert.deepEqual(titled, { event: "message", sender: "Ops", senderId: "a1", text: "hi" });
+  assert.deepEqual(titled, { event: "message", sender: "Ops", senderId: "a1", text: "hi", hide: "message" });
   assert.equal(summary(titled), "⇄ Ops · hi");
   const bare = data(transformToolCall(call("agent_message", { agentMessage: { sender: { id: "a1" }, text: "hi" } })));
   assert.equal(summary(bare), "⇄ a1 · hi");
@@ -98,8 +98,8 @@ test("agent-only traffic carries its class; owner-facing items carry none", () =
   assert.equal(data(u("[sentinel] wake x"))?.hide, "notice");
   assert.equal(data(u('<paseo-message kind="agent-message" source-agent-id="x"/>'))?.hide, "notice");
   assert.equal(data(transformToolCall(call("heartbeat", { detail: { text: 'Schedule "t" fired.\nx' } })))?.hide, "heartbeat");
-  // agent messages for the owner and attention notices stay visible
-  assert.equal(data(transformToolCall(call("agent_message", { agentMessage: { sender: { id: "a", title: "Ops" }, text: "hi" } })))?.hide, undefined);
+  // direct agent prompts are their own class; attention notices stay visible
+  assert.equal(data(transformToolCall(call("agent_message", { agentMessage: { sender: { id: "a", title: "Ops" }, text: "hi" } })))?.hide, "message");
   assert.equal(data(transformToolCall(call("agent_errored", { detail: { label: "Ops", text: "x" } })))?.hide, undefined);
   // bare markers vanish outright
   assert.deepEqual(transformAssistant({ text: "[agent]" }), { items: [] });
@@ -130,7 +130,7 @@ test("every show setting is off by default", async () => {
   const { quietSettings } = await import("../shared/settings.ts");
   const schema = (quietSettings as unknown as { schema: { parse(v: unknown): Record<string, boolean> } }).schema;
   const d = schema.parse({});
-  for (const k of ["showBus", "showReplies", "showNotices", "showHeartbeats"]) assert.equal(d[k], false, k);
+  for (const k of ["showAgentMessages", "showBus", "showReplies", "showNotices", "showHeartbeats"]) assert.equal(d[k], false, k);
   assert.equal(schema.parse({ showBus: true }).showBus, true);
 });
 
@@ -142,4 +142,20 @@ test("other tool calls are untouched", () => {
 test("the ordering rule asks for the person's message last", () => {
   assert.match(ORDER_RULE, /last message of the turn/);
   assert.ok(!PEER_RULE.includes(ORDER_RULE));
+});
+
+test("injected alarms and wakes with a bracket tag are notices; owner text is not", () => {
+  const u = (text: string) => transformUser({ type: "user_message", text });
+  const alarm = u("[box-admit-lite F44 alarm, CH-20261219-7] The box is at the out-of-memory line\nmore");
+  assert.equal(data(alarm)?.hide, "notice");
+  assert.equal(data(alarm)?.text.includes("more"), true); // full text kept for the tap and the receiver
+  assert.match(summary(data(alarm)), /^⇄ notice · \[box-admit-lite F44 alarm/); // the tag stays in the line
+  assert.equal(data(u("[PROMPT-REAPER] cancelled a prompt"))?.hide, "notice");
+  assert.equal(data(u("[digest] 3 items"))?.hide, "notice");
+  assert.equal(data(u("[pcic] compact notice"))?.hide, "notice");
+  assert.equal(data(u("[heartbeat wake] tick"))?.hide, "notice");
+  // residual-risk edge: an owner message opening with a machine-looking tag is matched
+  assert.equal(data(u("[F2 fix] please look"))?.hide, "notice");
+  // ordinary owner text: no match
+  for (const t of ["[todo] buy milk", "[x] done", "[WIP] fix the login", "[1] first point", "Please see [CH-20261219-7] above", "[ok", "[lower-kebab] text", "[a]\nb"]) assert.equal(u(t), undefined, t);
 });

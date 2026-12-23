@@ -34,7 +34,7 @@ export function QuietRow({ item, theme }: PluginTimelineItemProps<Row>) {
   // Agent-only traffic draws nothing unless its class is switched on. Unread settings count as off.
   const cls = item.data.hide;
   const v = settings.status === "ready" ? settings.values : null;
-  const shown = cls === undefined || (v !== null && (cls === "bus" ? v.showBus : cls === "reply" ? v.showReplies : cls === "notice" ? v.showNotices : v.showHeartbeats));
+  const shown = cls === undefined || (v !== null && (cls === "message" ? v.showAgentMessages : cls === "bus" ? v.showBus : cls === "reply" ? v.showReplies : cls === "notice" ? v.showNotices : v.showHeartbeats));
   if (!shown) return null;
   return (
     <Pressable accessibilityRole="button" accessibilityState={{ expanded: open }} onPress={() => setOpen(!open)}>

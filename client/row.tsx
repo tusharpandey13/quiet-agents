@@ -1,7 +1,7 @@
 // One muted line per machine item; tap to read the whole text. Agent ids show as agent names.
 import { useState } from "react";
 import { Pressable, Text, View } from "react-native";
-import { useAgent, useSettings, type PluginTimelineItemProps } from "@getpaseo/plugin/client";
+import { useAgent, useAgents, useSettings, type PluginTimelineItemProps } from "@getpaseo/plugin/client";
 import { quietSettings } from "../shared/settings";
 import { splitIds, summary, type Row } from "../shared/quiet";
 
@@ -11,11 +11,18 @@ function AgentName({ id }: { id: string }) {
   return <Text>{title || `agent ${id.slice(0, 8)}`}</Text>;
 }
 
+/** An 8-character id prefix (bus frames) shown as the name of the one agent whose id starts with it; unknown or ambiguous stays as written. */
+function ShortAgentName({ prefix }: { prefix: string }) {
+  const found = useAgents({ where: (a) => a.id.toLowerCase().startsWith(prefix.toLowerCase()) });
+  const title = useAgent(found[0] ?? "", (a) => a.title);
+  return <Text>{found.length === 1 && title ? title : prefix}</Text>;
+}
+
 /** Text with each agent id replaced by that agent's name. */
 function Named({ text }: { text: string }) {
   return (
     <>
-      {splitIds(text).map((part, n) => (typeof part === "string" ? part : <AgentName key={n} id={part.id} />))}
+      {splitIds(text).map((part, n) => (typeof part === "string" ? part : part.short ? <ShortAgentName key={n} prefix={part.id} /> : <AgentName key={n} id={part.id} />))}
     </>
   );
 }

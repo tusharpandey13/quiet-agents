@@ -120,15 +120,16 @@ export function transformUser(item: unknown): PluginTimelineTransformResult | un
 const BUS_FRAME = /^bus\/[0-9a-f]{8} from (?:parent|worker|peer|unrelated|bus) agent:/;
 
 /** Paseo agent ids are UUIDs. The row shows a resolved name in place of each one. */
-export const ID_RE = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi;
+// Also the 8-character form a bus frame uses: `agent:e1106ab6`. That one is a prefix, matched against the agent list.
+export const ID_RE = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|(?<=\bagent:)[0-9a-f]{8}(?![0-9a-f-])/gi;
 
-/** Splits text into plain strings and agent ids, in order. */
-export function splitIds(text: string): Array<string | { id: string }> {
-  const out: Array<string | { id: string }> = [];
+/** Splits text into plain strings and agent ids, in order. `short` marks an 8-character prefix. */
+export function splitIds(text: string): Array<string | { id: string; short?: true }> {
+  const out: Array<string | { id: string; short?: true }> = [];
   let at = 0;
   for (const m of text.matchAll(ID_RE)) {
     if (m.index > at) out.push(text.slice(at, m.index));
-    out.push({ id: m[0] });
+    out.push(m[0].length === 8 ? { id: m[0], short: true } : { id: m[0] });
     at = m.index + m[0].length;
   }
   if (at < text.length) out.push(text.slice(at));

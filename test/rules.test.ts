@@ -113,6 +113,14 @@ test("the row schema never rejects a row (a failed parse shows 'Plugin timeline 
   assert.equal(rowSchema.safeParse({}).success, true);
 });
 
+test("the 8-character agent id of a bus frame is found as a prefix; message ids and plain words are not", () => {
+  assert.deepEqual(splitIds("from worker agent:e1106ab6 type=result"), ["from worker agent:", { id: "e1106ab6", short: true }, " type=result"]);
+  assert.deepEqual(splitIds("bus/19f1e26a done"), ["bus/19f1e26a done"]);
+  assert.deepEqual(splitIds("agent:e1106ab6f"), ["agent:e1106ab6f"]);
+  const bus = data(transformUser({ type: "user_message", text: "bus/19f1e26a from worker agent:e1106ab6 type=result\nx" }));
+  assert.ok(splitIds(summary(bus)).some((p) => typeof p !== "string" && p.short === true));
+});
+
 test("showAgentRows is off by default", async () => {
   const { quietSettings } = await import("../shared/settings.ts");
   const schema = (quietSettings as unknown as { schema: { parse(v: unknown): { showAgentRows: boolean } } }).schema;

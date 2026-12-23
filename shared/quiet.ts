@@ -147,7 +147,7 @@ function cutLine(s: string, max: number): string {
 /** The first line of a notice, without its marker. */
 function noticeBody(text: string): string {
   const m = NOTICE_START.exec(text);
-  return m && !m[1].startsWith("<") ? text.slice(m[1].length) : text;
+  return m && !m[1].startsWith("<") && !m[1].startsWith("bus/") ?text.slice(m[1].length) : text;
 }
 
 /** The one line shown while collapsed. Agent ids in it are still raw; the row resolves them to names. */

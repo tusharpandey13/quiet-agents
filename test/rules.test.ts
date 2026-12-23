@@ -84,31 +84,36 @@ test("machine notices in user turns collapse; real owner messages never do", () 
   assert.deepEqual(u("[sentinel]  "), { items: [] });
 });
 
-test("rows for the coordinator's context only carry hidden; everything else stays visible", async () => {
+test("agent-only traffic carries its class; owner-facing items carry none", () => {
   const u = (text: string) => transformUser({ type: "user_message", text });
   const bus = u("bus/19f1e26a from worker agent:e1106ab6 type=result\nbody");
-  assert.equal(data(bus)?.hidden, true);
+  assert.equal(data(bus)?.hide, "bus");
   assert.equal(data(bus)?.text.includes("body"), true); // full text still reaches the tap and the context
-  assert.equal(data(u("bus/19f1e26a from bus agent:e1106ab6 type=info\nx"))?.hidden, true);
-  assert.equal(data(transformAssistant({ text: "[agent] on it" }))?.hidden, true);
-  assert.equal(data(transformAssistant({ text: "[peer] on it" }))?.hidden, true);
-  // other machine notices and agent messages for the owner stay one visible line
-  assert.equal(data(u("[agent] PROMPT-REAPER: x"))?.hidden, undefined);
-  assert.equal(data(u("[sentinel] wake x"))?.hidden, undefined);
-  assert.equal(data(u('<paseo-message kind="agent-message" source-agent-id="x"/>'))?.hidden, undefined);
-  assert.equal(data(transformToolCall(call("agent_message", { agentMessage: { sender: { id: "a", title: "Ops" }, text: "hi" } })))?.hidden, undefined);
-  assert.equal(data(transformToolCall(call("heartbeat", { detail: { text: 'Schedule "t" fired.\nx' } })))?.hidden, undefined);
+  assert.equal(data(u("bus/19f1e26a from bus agent:unknown type=info repeat\nx"))?.hide, "bus");
+  assert.equal(data(u("digest: 3 items at /var/x/digest.txt"))?.hide, "bus");
+  assert.equal(data(u("not sent: bus/19f1e26a, bus/aaaaaaaa (another hook denied it)"))?.hide, "bus");
+  assert.equal(data(transformAssistant({ text: "[agent] on it" }))?.hide, "reply");
+  assert.equal(data(transformAssistant({ text: "[peer] on it" }))?.hide, "reply");
+  assert.equal(data(u("[agent] PROMPT-REAPER: x"))?.hide, "notice");
+  assert.equal(data(u("[sentinel] wake x"))?.hide, "notice");
+  assert.equal(data(u('<paseo-message kind="agent-message" source-agent-id="x"/>'))?.hide, "notice");
+  assert.equal(data(transformToolCall(call("heartbeat", { detail: { text: 'Schedule "t" fired.\nx' } })))?.hide, "heartbeat");
+  // agent messages for the owner and attention notices stay visible
+  assert.equal(data(transformToolCall(call("agent_message", { agentMessage: { sender: { id: "a", title: "Ops" }, text: "hi" } })))?.hide, undefined);
+  assert.equal(data(transformToolCall(call("agent_errored", { detail: { label: "Ops", text: "x" } })))?.hide, undefined);
   // bare markers vanish outright
   assert.deepEqual(transformAssistant({ text: "[agent]" }), { items: [] });
   assert.deepEqual(u("[agent]"), { items: [] });
   // owner text never matches
   assert.equal(u("bus/19f1e26a is the id I typed"), undefined);
+  assert.equal(u("digest of the day: 3 items"), undefined);
+  assert.equal(u("not sent yet"), undefined);
   assert.equal(transformAssistant({ text: "Here is the plan [agent]" }), undefined);
 });
 
 test("the row schema never rejects a row (a failed parse shows 'Plugin timeline item unavailable')", async () => {
   const { rowSchema } = await import("../shared/quiet.ts");
-  assert.equal(rowSchema.safeParse({ event: "notice", sender: "", text: "x", hidden: true }).success, true);
+  assert.equal(rowSchema.safeParse({ event: "notice", sender: "", text: "x", hide: "bus" }).success, true);
   assert.equal(rowSchema.safeParse({ event: 1, text: null }).success, true);
   assert.equal(rowSchema.safeParse({}).success, true);
 });
@@ -121,11 +126,12 @@ test("the 8-character agent id of a bus frame is found as a prefix; message ids 
   assert.ok(splitIds(summary(bus)).some((p) => typeof p !== "string" && p.short === true));
 });
 
-test("showAgentRows is off by default", async () => {
+test("every show setting is off by default", async () => {
   const { quietSettings } = await import("../shared/settings.ts");
-  const schema = (quietSettings as unknown as { schema: { parse(v: unknown): { showAgentRows: boolean } } }).schema;
-  assert.equal(schema.parse({}).showAgentRows, false);
-  assert.equal(schema.parse({ showAgentRows: true }).showAgentRows, true);
+  const schema = (quietSettings as unknown as { schema: { parse(v: unknown): Record<string, boolean> } }).schema;
+  const d = schema.parse({});
+  for (const k of ["showBus", "showReplies", "showNotices", "showHeartbeats"]) assert.equal(d[k], false, k);
+  assert.equal(schema.parse({ showBus: true }).showBus, true);
 });
 
 test("other tool calls are untouched", () => {

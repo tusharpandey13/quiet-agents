@@ -31,8 +31,11 @@ export function QuietRow({ item, theme }: PluginTimelineItemProps<Row>) {
   const [open, setOpen] = useState(false);
   const settings = useSettings(quietSettings);
   const c = theme.colors;
-  // Rows for the CEO's context only draw nothing, unless "Show agent-to-agent rows" is on. Unread settings count as off.
-  if (item.data.hidden && !(settings.status === "ready" && settings.values.showAgentRows)) return null;
+  // Agent-only traffic draws nothing unless its class is switched on. Unread settings count as off.
+  const cls = item.data.hide;
+  const v = settings.status === "ready" ? settings.values : null;
+  const shown = cls === undefined || (v !== null && (cls === "bus" ? v.showBus : cls === "reply" ? v.showReplies : cls === "notice" ? v.showNotices : v.showHeartbeats));
+  if (!shown) return null;
   return (
     <Pressable accessibilityRole="button" accessibilityState={{ expanded: open }} onPress={() => setOpen(!open)}>
       <View style={{ paddingVertical: 4, paddingHorizontal: 12, gap: 6 }}>

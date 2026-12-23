@@ -12,8 +12,8 @@ export const rowSchema = z.object({
   /** The sending agent's id, when known. */
   senderId: z.string().optional().catch(undefined),
   text: z.string().catch(""),
-  /** Set on rows meant for the CEO's context only (bus deliveries, "to agent" replies). The row view draws nothing for them unless "Show agent-to-agent rows" is on. */
-  hidden: z.boolean().optional(),
+  /** Class of agent-only traffic. The row view draws nothing for a row with a class unless that class's "show" setting is on. */
+  hide: z.enum(["bus", "reply", "notice", "heartbeat"]).optional().catch(undefined),
 });
 export type Row = z.infer<typeof rowSchema>;
 
@@ -36,8 +36,8 @@ type ToolCallLike = {
 
 const str = (v: unknown): string => (typeof v === "string" ? v : "");
 
-function row(event: string, sender: string, text: string, senderId?: string, hidden = false): PluginTimelineTransformResult {
-  const data: Row = { event, sender, text, ...(senderId ? { senderId } : {}), ...(hidden ? { hidden } : {}) };
+function row(event: string, sender: string, text: string, senderId?: string, hide?: Row["hide"]): PluginTimelineTransformResult {
+  const data: Row = { event, sender, text, ...(senderId ? { senderId } : {}), ...(hide ? { hide } : {}) };
   return { items: [{ type: "plugin", kind: ROW_KIND, version: ROW_VERSION, data }] };
 }
 
@@ -56,7 +56,7 @@ export function transformToolCall(item: unknown): PluginTimelineTransformResult 
     const raw = str(t?.detail?.text);
     const sched = /Schedule "([^"]+)"/.exec(raw)?.[1] ?? "heartbeat";
     const prompt = raw.split("\n").slice(1).join("\n");
-    return row("heartbeat", sched, prompt);
+    return row("heartbeat", sched, prompt, undefined, "heartbeat");
   }
   if (HIDDEN_NOTICES.has(name)) return HIDE;
   const event = COLLAPSED_NOTICES[name];
@@ -95,11 +95,11 @@ export function transformAssistant(item: unknown): PluginTimelineTransformResult
   const mark = AGENT_MARKS.find((m) => text.startsWith(m));
   if (!mark) return undefined;
   const rest = text.slice(mark.length).trim();
-  return rest === "" || rest === "·" ? HIDE : row("reply", "", rest, undefined, true);
+  return rest === "" || rest === "·" ? HIDE : row("reply", "", rest, undefined, "reply");
 }
 
 /** Text a machine notice starts with: the agent marker, sentinel's tag, or Paseo's agent-message wrapper. */
-const NOTICE_START = /^(\[agent\]|\[peer\]|\[sentinel\]|<paseo-message\s+kind="agent-|bus\/[0-9a-f]{8} from (?:parent|worker|peer|unrelated|bus) agent:)/;
+const NOTICE_START = /^(\[agent\]|\[peer\]|\[sentinel\]|<paseo-message\s+kind="agent-|bus\/[0-9a-f]{8} from (?:parent|worker|peer|unrelated|bus) agent:|digest: |not sent: bus\/)/;
 
 /**
  * A user-role item that is a machine notice (prompt-reaper, sentinel/conform wakes) collapses to one line;
@@ -110,14 +110,16 @@ export function transformUser(item: unknown): PluginTimelineTransformResult | un
   const text = str((item as { text?: unknown } | null)?.text);
   const m = NOTICE_START.exec(text);
   if (!m) return undefined;
-  const wrapper = m[1].startsWith("<") || m[1].startsWith("bus/"); // bus frames keep their first line (id, sender, type) in the row
+  const wrapper = keepsFrame(m[1]); // bus frames keep their first line (id, sender, type) in the row
   const rest = (wrapper ? text : text.slice(m[1].length)).trim();
   if (rest === "" || rest === "·") return HIDE;
-  return row("notice", "", text.trim(), undefined, BUS_FRAME.test(text));
+  return row("notice", "", text.trim(), undefined, BUS_START.test(m[1]) ? "bus" : "notice");
 }
 
-/** An agent-to-CEO bus delivery (coord-batch frame). */
-const BUS_FRAME = /^bus\/[0-9a-f]{8} from (?:parent|worker|peer|unrelated|bus) agent:/;
+/** Bus traffic (coord-batch): a frame header, a digest line, or a sender's "not sent" notice. */
+const BUS_START = /^(?:bus\/|digest: |not sent: bus\/)/;
+/** Markers whose own text is part of the line, so the row keeps the whole first line. */
+const keepsFrame = (marker: string): boolean => marker.startsWith("<") || BUS_START.test(marker);
 
 /** Paseo agent ids are UUIDs. The row shows a resolved name in place of each one. */
 // Also the 8-character form a bus frame uses: `agent:e1106ab6`. That one is a prefix, matched against the agent list.
@@ -147,7 +149,7 @@ function cutLine(s: string, max: number): string {
 /** The first line of a notice, without its marker. */
 function noticeBody(text: string): string {
   const m = NOTICE_START.exec(text);
-  return m && !m[1].startsWith("<") && !m[1].startsWith("bus/") ?text.slice(m[1].length) : text;
+  return m && !keepsFrame(m[1]) ? text.slice(m[1].length) : text;
 }
 
 /** The one line shown while collapsed. Agent ids in it are still raw; the row resolves them to names. */

@@ -7,11 +7,13 @@ export const ROW_VERSION = 1;
 
 export const rowSchema = z.object({
   /** "message" for a peer message, "heartbeat", "reply", or the notice event (errored, needs permission, closed). */
-  event: z.string(),
-  sender: z.string(),
+  event: z.string().catch("message"),
+  sender: z.string().catch(""),
   /** The sending agent's id, when known. */
-  senderId: z.string().optional(),
-  text: z.string(),
+  senderId: z.string().optional().catch(undefined),
+  text: z.string().catch(""),
+  /** Set on rows meant for the CEO's context only (bus deliveries, "to agent" replies). The row view draws nothing for them unless "Show agent-to-agent rows" is on. */
+  hidden: z.boolean().optional(),
 });
 export type Row = z.infer<typeof rowSchema>;
 
@@ -34,8 +36,8 @@ type ToolCallLike = {
 
 const str = (v: unknown): string => (typeof v === "string" ? v : "");
 
-function row(event: string, sender: string, text: string, senderId?: string): PluginTimelineTransformResult {
-  const data: Row = senderId ? { event, sender, senderId, text } : { event, sender, text };
+function row(event: string, sender: string, text: string, senderId?: string, hidden = false): PluginTimelineTransformResult {
+  const data: Row = { event, sender, text, ...(senderId ? { senderId } : {}), ...(hidden ? { hidden } : {}) };
   return { items: [{ type: "plugin", kind: ROW_KIND, version: ROW_VERSION, data }] };
 }
 
@@ -93,7 +95,7 @@ export function transformAssistant(item: unknown): PluginTimelineTransformResult
   const mark = AGENT_MARKS.find((m) => text.startsWith(m));
   if (!mark) return undefined;
   const rest = text.slice(mark.length).trim();
-  return rest === "" || rest === "·" ? HIDE : row("reply", "", rest);
+  return rest === "" || rest === "·" ? HIDE : row("reply", "", rest, undefined, true);
 }
 
 /** Text a machine notice starts with: the agent marker, sentinel's tag, or Paseo's agent-message wrapper. */
@@ -111,8 +113,11 @@ export function transformUser(item: unknown): PluginTimelineTransformResult | un
   const wrapper = m[1].startsWith("<") || m[1].startsWith("bus/"); // bus frames keep their first line (id, sender, type) in the row
   const rest = (wrapper ? text : text.slice(m[1].length)).trim();
   if (rest === "" || rest === "·") return HIDE;
-  return row("notice", "", text.trim());
+  return row("notice", "", text.trim(), undefined, BUS_FRAME.test(text));
 }
+
+/** An agent-to-CEO bus delivery (coord-batch frame). */
+const BUS_FRAME = /^bus\/[0-9a-f]{8} from (?:parent|worker|peer|unrelated|bus) agent:/;
 
 /** Paseo agent ids are UUIDs. The row shows a resolved name in place of each one. */
 export const ID_RE = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi;

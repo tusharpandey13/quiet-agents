@@ -18,6 +18,13 @@ export function QuietSettings({ theme }: PluginSurfaceProps) {
           disabled={settings.saving}
           onValueChange={(orderLast: boolean) => void settings.save({ ...settings.values, orderLast }, settings.revision)}
         />
+        <SettingsSwitch
+          label="Show agent-to-agent rows"
+          hint="Off: messages agents send each other for the coordinator (bus deliveries and replies marked [agent]) are not drawn at all. On: they show as one line each, tap to read."
+          value={settings.values.showAgentRows}
+          disabled={settings.saving}
+          onValueChange={(showAgentRows: boolean) => void settings.save({ ...settings.values, showAgentRows }, settings.revision)}
+        />
       </SettingsCard>
       {settings.saveError ? <Text accessibilityRole="alert" style={{ color: theme.colors.statusDanger }}>{settings.saveError}</Text> : null}
     </SettingsSection>

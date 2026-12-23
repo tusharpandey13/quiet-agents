@@ -1,7 +1,8 @@
 // One muted line per machine item; tap to read the whole text. Agent ids show as agent names.
 import { useState } from "react";
 import { Pressable, Text, View } from "react-native";
-import { useAgent, type PluginTimelineItemProps } from "@getpaseo/plugin/client";
+import { useAgent, useSettings, type PluginTimelineItemProps } from "@getpaseo/plugin/client";
+import { quietSettings } from "../shared/settings";
 import { splitIds, summary, type Row } from "../shared/quiet";
 
 /** An agent id shown as the agent's current name; before the agent is known, a short form. */
@@ -21,7 +22,10 @@ function Named({ text }: { text: string }) {
 
 export function QuietRow({ item, theme }: PluginTimelineItemProps<Row>) {
   const [open, setOpen] = useState(false);
+  const settings = useSettings(quietSettings);
   const c = theme.colors;
+  // Rows for the CEO's context only draw nothing, unless "Show agent-to-agent rows" is on. Unread settings count as off.
+  if (item.data.hidden && !(settings.status === "ready" && settings.values.showAgentRows)) return null;
   return (
     <Pressable accessibilityRole="button" accessibilityState={{ expanded: open }} onPress={() => setOpen(!open)}>
       <View style={{ paddingVertical: 4, paddingHorizontal: 12, gap: 6 }}>

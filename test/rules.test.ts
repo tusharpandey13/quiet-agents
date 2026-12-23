@@ -72,6 +72,10 @@ test("machine notices in user turns collapse; real owner messages never do", () 
   assert.equal(data(u("[agent] SENTINEL wake: lead idle 20 min with open goals"))?.event, "notice");
   assert.equal(data(u("[sentinel] conform: role-guard drift on agent 9"))?.event, "notice");
   assert.equal(data(u('<paseo-message kind="agent-message" source-agent-id="x"/>'))?.event, "notice");
+  const bus = u("bus/19f1e26a from worker agent:e1106ab6 type=result\nfull text: /var/lib/paseo/.paseo/plugin-data/paseo-pipeline/coord-batch/full/x.txt");
+  assert.equal(data(bus)?.event, "notice");
+  assert.match(String(data(bus)?.text), /^bus\/19f1e26a from worker agent:e1106ab6 type=result/);
+  assert.equal(u("bus/ is a word I typed"), undefined);
   assert.equal(u("Please check the [agent] marker handling"), undefined);
   assert.equal(u("Your priorities are aligned?"), undefined);
   assert.equal(u(" [agent] typed with a leading space"), undefined);

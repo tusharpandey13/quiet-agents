@@ -97,7 +97,7 @@ export function transformAssistant(item: unknown): PluginTimelineTransformResult
 }
 
 /** Text a machine notice starts with: the agent marker, sentinel's tag, or Paseo's agent-message wrapper. */
-const NOTICE_START = /^(\[agent\]|\[peer\]|\[sentinel\]|<paseo-message\s+kind="agent-)/;
+const NOTICE_START = /^(\[agent\]|\[peer\]|\[sentinel\]|<paseo-message\s+kind="agent-|bus\/[0-9a-f]{8} from (?:parent|worker|peer|unrelated|bus) agent:)/;
 
 /**
  * A user-role item that is a machine notice (prompt-reaper, sentinel/conform wakes) collapses to one line;
@@ -108,7 +108,7 @@ export function transformUser(item: unknown): PluginTimelineTransformResult | un
   const text = str((item as { text?: unknown } | null)?.text);
   const m = NOTICE_START.exec(text);
   if (!m) return undefined;
-  const wrapper = m[1].startsWith("<");
+  const wrapper = m[1].startsWith("<") || m[1].startsWith("bus/"); // bus frames keep their first line (id, sender, type) in the row
   const rest = (wrapper ? text : text.slice(m[1].length)).trim();
   if (rest === "" || rest === "·") return HIDE;
   return row("notice", "", text.trim());
